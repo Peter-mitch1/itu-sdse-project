@@ -1,7 +1,7 @@
 
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 # Paths (relative to the project root)
 artifact_dir = f"{root}/artifacts"
 mlflow_state_dir = f"{root}/mlflow-state"
