@@ -59,6 +59,11 @@ def main():
 
     print(f"Selected run: {run_id}")
 
+    #Fix for comparison when production model is better
+    if run_id is None:
+        print("Keeping the current production model, nothing to promote")
+        return run_id, prod_model_version
+
     # Promote best model
     # Find the registered version that belongs to the winning run
     versions = [mv for mv in client.search_model_versions(f"name='{model_name}'") if mv.run_id == run_id]
