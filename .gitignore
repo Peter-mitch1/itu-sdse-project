@@ -3,3 +3,4 @@ mlflow-state/
 data/images/raw/
 data/test/*.jpg
 __pycache__/
+models/model/
