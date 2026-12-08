@@ -24,7 +24,7 @@ func (m *MlopsPipeline) Test(ctx context.Context, src *dagger.Directory) (string
 		Stdout(ctx)
 }
 
-// TrainAndExport trains the CNN, promotes the winner in MLflow, and exports models/ + artifacts/
+// TrainAndExport trains the CNN, promotes the winner in MLflow, and exports models/ + artifacts/database
 func (m *MlopsPipeline) TrainAndExport(ctx context.Context, src *dagger.Directory) *dagger.Directory {
 	pipeline := m.BaseContainer(src).
 		WithExec([]string{"python", "-m", "src.training.run_training"}).
@@ -32,5 +32,6 @@ func (m *MlopsPipeline) TrainAndExport(ctx context.Context, src *dagger.Director
 
 	return dag.Directory().
 		WithDirectory("models", pipeline.Directory("/app/models")).
-		WithDirectory("artifacts", pipeline.Directory("/app/artifacts"))
+		WithDirectory("artifacts", pipeline.Directory("/app/artifacts")).
+		WithDirectory("mlflow-state", pipeline.Directory("/app/mlruns"))
 }
