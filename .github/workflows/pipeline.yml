@@ -13,19 +13,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - name: Run Dagger Tests
+        uses: dagger/dagger-for-github@v7
         with:
-          go-version: "1.22"
-          cache-dependency-path: ci/go.sum
-
-      - name: Run Dagger pipeline
-        working-directory: ./ci
-        run: go run main.go
+          verb: call
+          module: ./ci
+          args: test --src=.
+          
+      - name: Run Dagger Training & Export
+        uses: dagger/dagger-for-github@v7
+        with:
+          verb: call
+          module: ./ci
+          args: train-and-export --src=. export --path=./ci-output
 
       - name: Upload MLflow database and artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mlflow-state
-          path: mlruns/ #!! Has to match the folder exported by the Dagger/Go file
+          name: mlops-outputs
+          path: ci-output/ #!! Has to match the folder exported by the Dagger/Go file
