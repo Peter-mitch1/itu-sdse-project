@@ -1,0 +1,26 @@
+name: Scheduled Drift Check & Auto-Retrain
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  check-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Azure /drift endpoint and retrain if drift detected
+        env:
+          AZURE_ENDPOINT: ${{ secrets.AZURE_PROD_ENDPOINT }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RESPONSE=$(curl -sf "${AZURE_ENDPOINT}/drift")
+          echo "Drift endpoint response: ${RESPONSE}"
+          DRIFT=$(echo "${RESPONSE}" | python3 -c "import sys, json; print(json.load(sys.stdin).get('overall_drift_detected', False))")
+
+          if [ "${DRIFT}" = "True" ]; then
+            echo "Drift detected! Triggering ci-cd.yml retrain & redeploy pipeline..."
+            gh workflow run ci-cd.yaml --repo "${{ github.repository }}"
+          else
+            echo "No drift detected."
+          fi
