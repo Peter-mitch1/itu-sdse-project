@@ -20,6 +20,9 @@ from ..config.paths import (
 )
 from .drift_baseline import compute_baseline_statistics
 from .logging_wrapper import SimpleLoggingWrapper
+import cloudpickle
+from ..config import constants, paths
+from . import logging_wrapper, model_training
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 pull_data_from_dvc()
 print_section_header("CNN MODEL TRAINING")
@@ -103,7 +106,11 @@ with open(model_results_path, "w") as results_file:
 
 mlflow.log_param("classification_threshold", optimal_threshold)
 
+# Force cloudpickle to serialize the code by value rather than by 'src.*' module path
+for mod in (constants, paths, model_training, logging_wrapper):
+    cloudpickle.register_pickle_by_value(mod)
+
 wrapper = SimpleLoggingWrapper(model=cnn_model, threshold=optimal_threshold)
-mlflow.pyfunc.log_model("model_pyfunc", python_model=wrapper, code_paths=["src"])
+mlflow.pyfunc.log_model("model_pyfunc", python_model=wrapper)
 
 mlflow.end_run()
