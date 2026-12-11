@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
+      
       - name: Install Dagger CLI
         uses: dagger/dagger-for-github@v8.4.1
         with:
@@ -31,6 +31,12 @@ jobs:
           name: model-artifact
           path: dist/
 
+      - name: Upload pyfunc model for validator
+        uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: dist/models/model/
+
   validate-model:
     needs: test-and-train
     runs-on: ubuntu-latest
@@ -38,17 +44,11 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v4
-        
-      - name: Download trained model artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: model-artifact
-          path: dist/
 
       - name: Validate exported pyfunc model
         uses: lasselundstenjensen/itu-sdse-project-model-validator@main
         with:
-          model-path: dist/models/model
+          artifact_name: model
 
   deploy-azure:
     needs: validate-model
