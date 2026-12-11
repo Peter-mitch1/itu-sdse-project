@@ -110,7 +110,7 @@ mlflow.log_param("classification_threshold", optimal_threshold)
 for mod in (constants, paths, model_training, logging_wrapper):
     cloudpickle.register_pickle_by_value(mod)
 
-wrapper = SimpleLoggingWrapper(model=None, threshold=optimal_threshold)
+wrapper = SimpleLoggingWrapper(model=cnn_model, threshold=optimal_threshold)
 mlflow.pyfunc.log_model(
     "model_pyfunc",
     python_model=wrapper,

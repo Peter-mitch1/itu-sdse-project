@@ -19,36 +19,50 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
     """Wrapper that logs inference requests and returns predictions."""
 
     def __init__(self, model=None, model_path=None, log_path=Path(inference_log_path), threshold=threshold):
-        self.model = model
-        self.model_path = model_path
-        self.log_path = Path(log_path)
-        self.threshold = threshold
+        self.model = None
+        self.model_path = str(model_path) if model_path else None
+        self.log_path = str(log_path)
+        self.threshold = float(threshold)
+        self.image_size = tuple(image_size)
+        self.transform_mean = list(transform_mean)
+        self.transform_std = list(transform_std)
 
-        self.transform = transforms.Compose([
-            transforms.Resize(image_size),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=transform_mean, std=transform_std),
-        ])
-
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        # Serialize weights to portable bytes (no C++ tensor pointers, no external file path needed)
+        self.weights_bytes = None
+        if model is not None:
+            buf = BytesIO()
+            torch.save(model.state_dict(), buf)
+            self.weights_bytes = buf.getvalue()
 
     def get_raw_model(self):
         return self.model
 
     def load_context(self, context):
         print("Loading SimpleLoggingWrapper context...")
-        if self.model is None:
-            artifact_model_path = None
-            if context is not None and getattr(context, "artifacts", None):
-                artifact_model_path = context.artifacts.get("model_path")
-            target_path = artifact_model_path or self.model_path
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.transform = transforms.Compose([
+            transforms.Resize(self.image_size),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=self.transform_mean, std=self.transform_std),
+        ])
+        Path(self.log_path).parent.mkdir(parents=True, exist_ok=True)
 
-            if target_path and Path(target_path).exists():
-                checkpoint = torch.load(target_path, map_location=self.device, weights_only=False)
+        if self.model is None:
+            if self.weights_bytes is not None:
+                checkpoint = torch.load(BytesIO(self.weights_bytes), map_location=self.device, weights_only=False)
                 self.model = self._create_model_from_checkpoint(checkpoint)
             else:
-                raise FileNotFoundError(f"Could not find model file at {target_path}")
+                artifact_model_path = None
+                if context is not None and getattr(context, "artifacts", None):
+                    artifact_model_path = context.artifacts.get("model_path")
+                target_path = artifact_model_path or self.model_path
+
+                if target_path and Path(target_path).exists():
+                    checkpoint = torch.load(target_path, map_location=self.device, weights_only=False)
+                    self.model = self._create_model_from_checkpoint(checkpoint)
+                else:
+                    raise FileNotFoundError(f"Could not find model weights (path={target_path})")
+
         self.model.to(self.device)
         self.model.eval()
         print("SimpleLoggingWrapper context loaded successfully!")
@@ -70,9 +84,10 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
 
     def _log_request(self, request_data):
         try:
+            log_file = Path(self.log_path)
             logs = []
-            if self.log_path.exists():
-                with open(self.log_path, "r") as f:
+            if log_file.exists():
+                with open(log_file, "r") as f:
                     try:
                         logs = json.load(f)
                         if not isinstance(logs, list):
@@ -82,7 +97,7 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
 
             logs.append(request_data)
 
-            with open(self.log_path, "w") as f:
+            with open(log_file, "w") as f:
                 json.dump(logs, f, indent=2)
         except Exception as e:
             print(f"Warning: Failed to log request: {e}")
@@ -120,7 +135,7 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
         return self.transform(image).unsqueeze(0)
 
     def predict(self, context, model_input):
-        if self.model is None:
+        if self.model is None or not hasattr(self, "transform"):
             self.load_context(context)
 
         if isinstance(model_input, dict):
