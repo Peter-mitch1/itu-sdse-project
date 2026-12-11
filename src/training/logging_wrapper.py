@@ -39,11 +39,16 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
     def load_context(self, context):
         print("Loading SimpleLoggingWrapper context...")
         if self.model is None:
-            if self.model_path and Path(self.model_path).exists():
-                checkpoint = torch.load(self.model_path, map_location=self.device, weights_only=False)
+            artifact_model_path = None
+            if context is not None and getattr(context, "artifacts", None):
+                artifact_model_path = context.artifacts.get("model_path")
+            target_path = artifact_model_path or self.model_path
+
+            if target_path and Path(target_path).exists():
+                checkpoint = torch.load(target_path, map_location=self.device, weights_only=False)
                 self.model = self._create_model_from_checkpoint(checkpoint)
             else:
-                raise FileNotFoundError("Could not find model file")
+                raise FileNotFoundError(f"Could not find model file at {target_path}")
         self.model.to(self.device)
         self.model.eval()
         print("SimpleLoggingWrapper context loaded successfully!")
