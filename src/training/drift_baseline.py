@@ -6,27 +6,7 @@
 
 import torch
 import numpy as np
-import mlflow
-from ..config.constants import threshold
-from .tuning import tune_threshold
-import json
-from ..config.paths import drift_baseline_stats_path
-from .preprocessing import split_dataset, create_dataloaders, load_image_dataset
-from .model_training import SimpleCNN, train_cnn_model
 from ..config.constants import *
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-image_dataset = load_image_dataset()
-train_dataset, val_dataset, test_dataset = split_dataset(image_dataset)
-train_loader, val_loader, test_loader = create_dataloaders(train_dataset, val_dataset, test_dataset)
-cnn_model, training_history = train_cnn_model(
-    train_loader, val_loader,
-    num_epochs=num_epochs,
-    learning_rate=learning_rate,
-    device=device,
-    random_seed=random_state,
-)
-optimal_threshold = tune_threshold(cnn_model, val_loader, device=device)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 def compute_baseline_statistics(model, data_loader, device=device, feature_layer="fc1", threshold=threshold):
     """Compute baseline statistics for drift detection from a dataset."""
@@ -145,22 +125,3 @@ def compute_baseline_statistics(model, data_loader, device=device, feature_layer
 
     finally:
         handle.remove()
-
-baseline_stats = compute_baseline_statistics(cnn_model, val_loader, threshold=optimal_threshold)
-
-with open(drift_baseline_stats_path, 'w') as f:
-    json.dump(baseline_stats, f, indent=2)
-print(f"Baseline statistics saved to {drift_baseline_stats_path}")
-
-# Log baseline statistics to MLflow
-mlflow.log_metric("baseline_image_mean_r", baseline_stats['image_statistics']['mean_r'])
-mlflow.log_metric("baseline_image_mean_g", baseline_stats['image_statistics']['mean_g'])
-mlflow.log_metric("baseline_image_mean_b", baseline_stats['image_statistics']['mean_b'])
-mlflow.log_metric("baseline_image_std_r", baseline_stats['image_statistics']['std_r'])
-mlflow.log_metric("baseline_image_std_g", baseline_stats['image_statistics']['std_g'])
-mlflow.log_metric("baseline_image_std_b", baseline_stats['image_statistics']['std_b'])
-mlflow.log_metric("baseline_class_0_count", baseline_stats['class_distribution']['class_0_count'])
-mlflow.log_metric("baseline_class_1_count", baseline_stats['class_distribution']['class_1_count'])
-mlflow.log_metric("baseline_confidence_mean", baseline_stats['confidence_statistics']['mean'])
-mlflow.log_metric("baseline_confidence_std", baseline_stats['confidence_statistics']['std'])
-mlflow.log_artifact(drift_baseline_stats_path, "drift_detection")

@@ -4,11 +4,11 @@ from .paths import mlflow_state_dir
 max_date = "2024-01-31"
 min_date = "2024-01-01"
 # Training configuration
-num_epochs = 5
+num_epochs = 15 # original 5, just testing, but increased to 15 to see if it improves accuracy
 batch_size = 32
 learning_rate = 0.0003
 threshold = 0.5
-early_stop_patience = 2
+early_stop_patience = 5 # original 2 but was stopping at 2 which caused validation accuracy to be low, so increased to 5
 scheduler_patience = 3
 random_state = 42
 
