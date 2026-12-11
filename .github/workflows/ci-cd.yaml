@@ -35,6 +35,10 @@ jobs:
     needs: test-and-train
     runs-on: ubuntu-latest
     steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        
       - name: Download trained model artifact
         uses: actions/download-artifact@v4
         with:

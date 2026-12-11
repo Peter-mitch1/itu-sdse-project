@@ -9,7 +9,6 @@ from torch.utils.data import DataLoader, Dataset
 from .training_helpers import calculate_image_statistics
 from .load_dataset import load_image_dataset
 
-image_dataset = load_image_dataset()
 def define_transforms():
     print("Defining image transforms...")
 

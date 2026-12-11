@@ -17,8 +17,9 @@ func (m *MlopsPipeline) BaseContainer(src *dagger.Directory) *dagger.Container {
 		WithExec([]string{"pip", "install", "--no-cache-dir", "-r", "requirements.txt", "pytest", "httpx"}).
 		// Include .git so DVC can verify repository state during checkout
 		WithDirectory("/app", src, dagger.ContainerWithDirectoryOpts{
-			Exclude: []string{"ci", "models", "artifacts", "mlflow-state"},
-		})
+			Exclude: []string{"ci", "dist"},
+		}).
+		WithExec([]string{"mkdir", "-p", "/app/models", "/app/artifacts"})
 }
 
 func (m *MlopsPipeline) Test(ctx context.Context, src *dagger.Directory) (string, error) {
