@@ -11,11 +11,14 @@ type MlopsPipeline struct{}
 func (m *MlopsPipeline) BaseContainer(src *dagger.Directory) *dagger.Container {
 	return dag.Container().
 		From("python:3.11-slim").
-		WithDirectory("/app", src, dagger.ContainerWithDirectoryOpts{
-			Exclude: []string{".git", "ci", "models", "artifacts", "mlflow-state"},
-		}).
 		WithWorkdir("/app").
-		WithExec([]string{"pip", "install", "--no-cache-dir", "-r", "requirements.txt", "pytest", "httpx"})
+		// Copy requirements.txt first so pip install stays cached across git commits
+		WithFile("/app/requirements.txt", src.File("requirements.txt")).
+		WithExec([]string{"pip", "install", "--no-cache-dir", "-r", "requirements.txt", "pytest", "httpx"}).
+		// Include .git so DVC can verify repository state during checkout
+		WithDirectory("/app", src, dagger.ContainerWithDirectoryOpts{
+			Exclude: []string{"ci", "models", "artifacts", "mlflow-state"},
+		})
 }
 
 func (m *MlopsPipeline) Test(ctx context.Context, src *dagger.Directory) (string, error) {
