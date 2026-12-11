@@ -2,6 +2,11 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# Silence MLflow GitPython warning since git is not installed in slim images
+ENV GIT_PYTHON_REFRESH=quiet \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
 # Install Python runtime dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

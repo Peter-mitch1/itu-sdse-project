@@ -1,3 +1,4 @@
+from pathlib import Path
 import torchvision.transforms as transforms
 import numpy as np
 from PIL import Image
@@ -131,6 +132,7 @@ def create_dataloaders(train_dataset, val_dataset, test_dataset, batch_size=batc
     print(f"  Test: {len(test_loader)} batches")
 
     image_stats = calculate_image_statistics(train_loader)
+    Path(image_statistics_path).parent.mkdir(parents=True, exist_ok=True)
     with open(image_statistics_path, "w") as f:
         json.dump(image_stats, f, indent=2)
     print(f"Image statistics saved to {image_statistics_path}")
