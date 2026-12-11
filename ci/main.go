@@ -1,17 +1,4 @@
-// A generated module for MlopsPipeline functions
-//
-// This module has been generated via dagger init and serves as a reference to
-// basic module structure as you get started with Dagger.
-//
-// Two functions have been pre-created. You can modify, delete, or add to them,
-// as needed. They demonstrate usage of arguments and return types using simple
-// echo and grep commands. The functions can be called from the dagger CLI or
-// from one of the SDKs.
-//
-// The first line in this comment block is a short description line and the
-// rest is a long description with more detail on the module's purpose or usage,
-// if appropriate. All modules should have a short description.
-
+// ci/main.go
 package main
 
 import (
@@ -21,17 +8,31 @@ import (
 
 type MlopsPipeline struct{}
 
-// Returns a container that echoes whatever string argument is provided
-func (m *MlopsPipeline) ContainerEcho(stringArg string) *dagger.Container {
-	return dag.Container().From("alpine:latest").WithExec([]string{"echo", stringArg})
+func (m *MlopsPipeline) BaseContainer(src *dagger.Directory) *dagger.Container {
+	return dag.Container().
+		From("python:3.11-slim").
+		WithDirectory("/app", src, dagger.ContainerWithDirectoryOpts{
+			Exclude: []string{".git", "ci", "models", "artifacts", "mlflow-state"},
+		}).
+		WithWorkdir("/app").
+		WithExec([]string{"pip", "install", "--no-cache-dir", "-r", "requirements.txt", "pytest", "httpx"})
 }
 
-// Returns lines that match a pattern in the files of the provided Directory
-func (m *MlopsPipeline) GrepDir(ctx context.Context, directoryArg *dagger.Directory, pattern string) (string, error) {
-	return dag.Container().
-		From("alpine:latest").
-		WithMountedDirectory("/mnt", directoryArg).
-		WithWorkdir("/mnt").
-		WithExec([]string{"grep", "-R", pattern, "."}).
+func (m *MlopsPipeline) Test(ctx context.Context, src *dagger.Directory) (string, error) {
+	return m.BaseContainer(src).
+		WithExec([]string{"pytest", "-v", "tests/"}).
 		Stdout(ctx)
+}
+
+// TrainAndExport restores DVC metadata, trains the CNN, promotes the winner in MLflow, and exports models/ + artifacts/ + mlflow-state/
+func (m *MlopsPipeline) TrainAndExport(ctx context.Context, src *dagger.Directory) *dagger.Directory {
+	pipeline := m.BaseContainer(src).
+		WithExec([]string{"dvc", "checkout"}).
+		WithExec([]string{"python", "-m", "src.training.run_training"}).
+		WithExec([]string{"python", "-m", "src.deployment.promote_and_export"})
+
+	return dag.Directory().
+		WithDirectory("models", pipeline.Directory("/app/models")).
+		WithDirectory("artifacts", pipeline.Directory("/app/artifacts")).
+		WithDirectory("mlflow-state", pipeline.Directory("/app/mlflow-state"))
 }
