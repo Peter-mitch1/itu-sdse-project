@@ -1,5 +1,6 @@
 import base64
 import json
+import tempfile
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -18,7 +19,7 @@ from .model_training import SimpleCNN
 class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
     """Wrapper that logs inference requests and returns predictions."""
 
-    def __init__(self, model=None, model_path=None, log_path=Path(inference_log_path), threshold=threshold):
+    def __init__(self, model=None, model_path=None, log_path="artifacts/inference_log.json", threshold=threshold):
         self.model = None
         self.model_path = str(model_path) if model_path else None
         self.log_path = str(log_path)
@@ -45,7 +46,10 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
             transforms.ToTensor(),
             transforms.Normalize(mean=self.transform_mean, std=self.transform_std),
         ])
-        Path(self.log_path).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            Path(self.log_path).parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.log_path = str(Path(tempfile.gettempdir()) / "inference_log.json")
 
         if self.model is None:
             if self.weights_bytes is not None:
