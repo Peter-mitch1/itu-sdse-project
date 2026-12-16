@@ -53,7 +53,22 @@ def test_register_promote_and_export(tmp_path, monkeypatch):
     v2 = promote_and_export.register_and_promote(client, run_2)
     assert v2 == "2"
 
-    # 3. Export should create models/model/ with MLmodel and version.json
+    # 3. Third run (F1 = 0.91) should keep the v2 model since they are equal in performance
+    _log_dummy_run(exp_id, test_f1=0.91)
+    run_3 = promote_and_export.get_best_training_run()
+    v3 = promote_and_export.register_and_promote(client, run_3)
+    assert v3 == "2"
+
+    # 4. Fourth run (F1 = 0.87) is worse than the existing model, so again we keep the model we have
+    worse_run_id = _log_dummy_run(exp_id, test_f1=0.87)
+    worse_run = mlflow.search_runs(
+        experiment_ids=[exp_id],
+        filter_string=f"attributes.run_id = '{worse_run_id}'",
+    ).iloc[0]
+    v4 = promote_and_export.register_and_promote(client, worse_run)
+    assert v4 == "2"
+    
+    # 5. Export should create models/model/ with MLmodel and version.json
     out_path = promote_and_export.export_model(client, export_dir=export_dir)
     assert (out_path / "MLmodel").exists()
     version_data = json.loads((out_path / "version.json").read_text())
