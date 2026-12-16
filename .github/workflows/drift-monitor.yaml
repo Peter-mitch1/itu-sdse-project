@@ -15,6 +15,8 @@ jobs:
   # Queries the live /drift endpoint and triggers retraining when drift exceeds threshold
   check-drift:
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
     steps:
       # Queries the Azure /drift endpoint (-s: silent, -f: fail on HTTP errors),
       # parses `overall_drift_detected` from the JSON payload, and dispatches
@@ -24,7 +26,12 @@ jobs:
           AZURE_ENDPOINT: ${{ secrets.AZURE_PROD_ENDPOINT }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          RESPONSE=$(curl -sf "${AZURE_ENDPOINT}/drift")
+          if [ -z "${AZURE_ENDPOINT}" ]; then
+            echo "Error: AZURE_PROD_ENDPOINT is empty."
+            exit 1
+          fi
+
+          RESPONSE=$(curl -sf --retry 3 --retry-delay 10 "${AZURE_ENDPOINT}/drift")
           echo "Drift endpoint response: ${RESPONSE}"
           
           DRIFT=$(echo "${RESPONSE}" | python3 -c "import sys, json; print(json.load(sys.stdin).get('overall_drift_detected', False))")
