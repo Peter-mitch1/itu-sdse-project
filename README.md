@@ -51,7 +51,7 @@ itu-sdse-project/
 ├── .github                         # Contains the github workflow
 │   └── workflows
 │       ├── ci-cd.yaml
-│       └── drift-monitor.yam
+│       └── drift-monitor.yaml
 ├── infra                           # Contains information about digitalocean and azure
 │   ├── azure
 │   │   ├── app.yaml
