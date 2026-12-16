@@ -48,6 +48,10 @@ itu-sdse-project/
 │   ├── project-architecture.png
 │   ├── training-deploy.excalidraw
 │   └── training-deploy.png
+├── .github                         # Contains the github workflow
+│   └── workflows
+│       ├── ci-cd.yaml
+│       └── drift-monitor.yam
 ├── infra                           # Contains information about digitalocean and azure
 │   ├── azure
 │   │   ├── app.yaml
