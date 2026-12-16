@@ -137,9 +137,3 @@ def create_dataloaders(train_dataset, val_dataset, test_dataset, batch_size=batc
     print(f"Image statistics saved to {image_statistics_path}")
 
     return train_loader, val_loader, test_loader
-
-
-#train_dataset, val_dataset, test_dataset = split_dataset(image_dataset)
-#train_loader, val_loader, test_loader = create_dataloaders(train_dataset, val_dataset, test_dataset)
-
-# Save the image statistics of the training set as an artifact
