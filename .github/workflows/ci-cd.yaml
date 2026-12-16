@@ -103,7 +103,7 @@ jobs:
           file: infra/azure/Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ env.OWNER_LOWER }}/model-serve:${{ github.sha }}
+            ghcr.io/${{ env.OWNER_LOWER }}/model-serve:${{ github.sha }}-${{ github.run_number }}
             ghcr.io/${{ env.OWNER_LOWER }}/model-serve:latest
 
       - name: Log in to Azure
@@ -117,4 +117,4 @@ jobs:
           az containerapp update \
             --name mlops-itu-jtk \
             --resource-group mlops-itu-rg \
-            --image ghcr.io/${{ env.OWNER_LOWER }}/model-serve:${{ github.sha }}
+            --image ghcr.io/${{ env.OWNER_LOWER }}/model-serve:${{ github.sha }}-${{ github.run_number }}
