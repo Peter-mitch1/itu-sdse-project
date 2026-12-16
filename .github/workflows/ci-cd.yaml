@@ -1,13 +1,18 @@
+# End-to-end MLOps CI/CD pipeline:
+# 1. Runs tests, trains the model, and exports artifacts inside Dagger containers.
+# 2. Validates the exported MLflow pyfunc model using the validator action.
+# 3. Builds a serving Docker image, pushes it to GHCR, and updates Azure Container Apps.
 name: MLOps Train, Validate & Deploy to Azure
 
 on:
   push:
-    branches: [main]
+    branches: [main]  # Triggers full train, validate, and deploy on merges/pushes to main
   pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches: [main]  # Triggers train and validate on PRs (deployment is skipped below)
+  workflow_dispatch:  # Allows manual runs from the GitHub Actions UI
 
 jobs:
+  # Job 1: Execute unit/integration tests and run model training
   test-and-train:
     runs-on: ubuntu-latest
     steps:
@@ -19,24 +24,31 @@ jobs:
         with:
           version: "latest"
 
+      # Executes pytest inside the reproducible Dagger container defined in ./ci
       - name: Run unit & integration tests via Dagger
         run: dagger -m ./ci call test --src=.
 
+      # Restores DVC data, trains the model, promotes the winner in MLflow,
+      # and exports models/, artifacts/, and mlflow-state/ into ./dist
       - name: Train, promote & export model via Dagger
         run: dagger -m ./ci call train-and-export --src=. export --path=./dist
 
+      # Uploads the full output bundle (models, drift baselines, MLflow state) for deployment
       - name: Upload trained model artifact
         uses: actions/upload-artifact@v6
         with:
           name: model-artifact
           path: dist/
 
+      # Uploads only the MLflow pyfunc directory under the specific artifact name
+      # which expected by the downstream model validator action
       - name: Upload pyfunc model for validator
         uses: actions/upload-artifact@v6
         with:
           name: model
           path: dist/models/model/
 
+  # Job 2: Validator — verifies the exported pyfunc model before deployment
   validate-model:
     needs: test-and-train
     runs-on: ubuntu-latest
@@ -45,28 +57,34 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      # Downloads the "model" artifact and runs schema/inference validation checks
       - name: Validate exported pyfunc model
         uses: lasselundstenjensen/itu-sdse-project-model-validator@main
         with:
           artifact_name: model
 
+  # Job 3: Packages serving image into GHCR and rolls out to Azure Container Apps
   deploy-azure:
     needs: validate-model
+    # Only deploys on direct pushes or manual runs; prevents PRs from updating production
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      packages: write
+      contents: read  # Required to check out repository files for Docker build context
+      packages: write  # Required to push container images to GitHub Container Registry (GHCR)
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      # Unpacks dist/ contents (models/, artifacts/, mlflow-state/) into the repo root
+      # so the Docker build context can bundle them into the serving container
       - name: Download validated model & drift baseline
         uses: actions/download-artifact@v6
         with:
           name: model-artifact
           path: .
 
+      # GHCR requires lowercase repository owner/namespace names in image tags
       - name: Set lowercase GitHub owner for GHCR
         run: echo "OWNER_LOWER=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
 
@@ -77,6 +95,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Builds the inference image and tags it with both the immutable commit SHA and :latest
       - name: Build and push Docker image to GHCR
         uses: docker/build-push-action@v6
         with:
@@ -92,6 +111,7 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
+      # Triggers a new revision on Azure Container Apps pointing to the commit-specific image tag
       - name: Update Azure Container App image
         run: |
           az containerapp update \
