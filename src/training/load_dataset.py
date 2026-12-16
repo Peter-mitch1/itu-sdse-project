@@ -28,6 +28,3 @@ def load_image_dataset():
         print(f"Warning: {len(missing_files)} image files not found")
 
     return image_dataset
-
-#image_dataset = load_image_dataset()
-#display(pd.read_csv(metadata_path).head(5))

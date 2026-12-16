@@ -20,6 +20,7 @@ from ..config.paths import (
 )
 from .drift_baseline import compute_baseline_statistics
 from .logging_wrapper import SimpleLoggingWrapper
+# Added for serializing local `src.*` modules by value into the MLflow pyfunc artifact (needed for the code to run, added when debugging errors)
 import cloudpickle
 from ..config import constants, paths
 from . import logging_wrapper, model_training
@@ -30,7 +31,9 @@ print_section_header("CNN MODEL TRAINING")
 torch.manual_seed(random_state)
 np.random.seed(random_state)
 
-# Configure MLflow to use the exact same SQLite DB & experiment as promote_and_export.py
+# Added while debugging errors: Configures MLflow directly at the script entrypoint (replacing the notebook's
+# `setup_mlflow_tracking` helper) so this script and `promote_and_export.py` share
+# the exact same SQLite database and experiment
 Path(mlflow_state_dir).mkdir(parents=True, exist_ok=True)
 mlflow.set_tracking_uri(mlflow_tracking_uri)
 experiment = mlflow.get_experiment_by_name(experiment_name)
@@ -42,6 +45,7 @@ if mlflow.active_run():
     mlflow.end_run()
     print("Ended previous active MLflow run")
 
+# Changed run_name from "training_notebook" to "training" for the production pipeline
 run = mlflow.start_run(run_name="training")
 
 # Log parameters to MLflow
@@ -80,6 +84,8 @@ optimal_threshold = tune_threshold(cnn_model, val_loader, device=device)
 # Evaluate on test set with optimal threshold
 test_results = evaluate_cnn_model(cnn_model, test_loader, device=device, threshold=optimal_threshold)
 
+# Added during debugging for errors: Ensure artifact_dir exists here because the notebook's top-level
+# `os.makedirs("artifacts", ...)` setup block was removed during refactoring
 Path(artifact_dir).mkdir(parents=True, exist_ok=True)
 
 # Save class names & drift baseline
@@ -106,10 +112,14 @@ with open(model_results_path, "w") as results_file:
 
 mlflow.log_param("classification_threshold", optimal_threshold)
 
-# Force cloudpickle to serialize the code by value rather than by 'src.*' module path
+# Added during debugging for errors: Registers local `src.*` modules to be pickled by value rather than by module
+# path so the exported pyfunc model can be loaded in standalone environments (e.g.,
+# the validator action or serving container) without requiring `src` on PYTHONPATH
 for mod in (constants, paths, model_training, logging_wrapper):
     cloudpickle.register_pickle_by_value(mod)
 
+# Updated from the notebook during debugging for errors: explicitly passes `threshold=optimal_threshold` (the notebook
+# defaulted to 0.5) and bundle `pytorch_model_path` as an MLflow artifact
 wrapper = SimpleLoggingWrapper(model=cnn_model, threshold=optimal_threshold)
 mlflow.pyfunc.log_model(
     "model_pyfunc",
@@ -117,4 +127,5 @@ mlflow.pyfunc.log_model(
     artifacts={"model_path": pytorch_model_path},
 )
 
+# Model registration & promotion were moved out of this script into `promote_and_export.py`
 mlflow.end_run()

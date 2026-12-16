@@ -20,6 +20,9 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
     """Wrapper that logs inference requests and returns predictions."""
 
     def __init__(self, model=None, model_path=None, log_path="artifacts/inference_log.json", threshold=threshold):
+        # Changed from notebook during debugging for errors: stores `self.model = None` instead of the live PyTorch object
+        # and converts config values to plain Python primitives (`str`, `float`, `tuple`, `list`)
+        # so the wrapper pickles cleanly without binding C++ tensor storage or module globals
         self.model = None
         self.model_path = str(model_path) if model_path else None
         self.log_path = str(log_path)
@@ -28,7 +31,8 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
         self.transform_mean = list(transform_mean)
         self.transform_std = list(transform_std)
 
-        # Serialize weights to portable bytes (no C++ tensor pointers, no external file path needed)
+        # Added during debugging for errors: Serializes weights into portable raw bytes inside __init__ so the model travels
+        # self-contained inside the pickled pyfunc without needing external file paths
         self.weights_bytes = None
         if model is not None:
             buf = BytesIO()
@@ -40,22 +44,29 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
 
     def load_context(self, context):
         print("Loading SimpleLoggingWrapper context...")
+        # Added during debugging for errors: Initializes device and torchvision transforms inside load_context (rather than
+        # __init__) so runtime hardware detection happens on the target serving machine
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.transform = transforms.Compose([
             transforms.Resize(self.image_size),
             transforms.ToTensor(),
             transforms.Normalize(mean=self.transform_mean, std=self.transform_std),
         ])
+        # Added during debugging for errors: Fall back to the OS temp directory if the configured log_path is on a
+        # read-only filesystem (common in containerized inference or CI validation environments and gave us some trouble when running)
         try:
             Path(self.log_path).parent.mkdir(parents=True, exist_ok=True)
         except OSError:
             self.log_path = str(Path(tempfile.gettempdir()) / "inference_log.json")
 
         if self.model is None:
+            # Added during debugging for errors: Primary load path — reconstructs the model directly from embedded `weights_bytes`
             if self.weights_bytes is not None:
                 checkpoint = torch.load(BytesIO(self.weights_bytes), map_location=self.device, weights_only=False)
                 self.model = self._create_model_from_checkpoint(checkpoint)
             else:
+                # Added during debugging for errors: Fallback load path — checks MLflow `context.artifacts["model_path"]`
+                # first before falling back to `self.model_path` on local disk
                 artifact_model_path = None
                 if context is not None and getattr(context, "artifacts", None):
                     artifact_model_path = context.artifacts.get("model_path")
@@ -70,7 +81,8 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
         self.model.to(self.device)
         self.model.eval()
 
-        # Warm up PyTorch forward pass without writing to inference_log.json
+        # Added during debugging for errors: Runs a dummy forward pass to initialize PyTorch/CUDA kernels on startup
+        # without polluting `inference_log.json`(was needed as the azure container failed as it couldnt read mlflow before mlflow was initialized)
         with torch.no_grad():
             dummy_tensor = torch.zeros((1, 3, *self.image_size), device=self.device)
             _ = self.model(dummy_tensor)
@@ -145,6 +157,8 @@ class SimpleLoggingWrapper(mlflow.pyfunc.PythonModel):
         return self.transform(image).unsqueeze(0)
 
     def predict(self, context, model_input):
+        # Updated during debugging for errors: Also triggers `load_context` if `self.transform` is missing (since transforms
+        # were moved from `__init__` into `load_context` for pickling safety)
         if self.model is None or not hasattr(self, "transform"):
             self.load_context(context)
 

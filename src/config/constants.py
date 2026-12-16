@@ -4,7 +4,7 @@ from .paths import mlflow_state_dir
 max_date = "2024-01-31"
 min_date = "2024-01-01"
 # Training configuration
-num_epochs = 15 # original 5, just testing, but increased to 15 to see if it improves accuracy
+num_epochs = 15 # original 5, but increased to 15 to improve accuracy
 batch_size = 32
 learning_rate = 0.0003
 threshold = 0.5
