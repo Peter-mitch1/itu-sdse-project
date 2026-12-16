@@ -1,14 +1,24 @@
+# Scheduled continuous-training (CT) monitor:
+# Periodically queries the production Azure inference service's /drift endpoint.
+# If data or prediction drift is detected, it automatically dispatches ci-cd.yaml
+# to retrain, validate, and redeploy an updated model.
 name: Scheduled Drift Check & Auto-Retrain
 
 on:
   schedule:
+    # Runs every 6 hours at minute 17 (00:17, 06:17, 12:17, 18:17 UTC).
+    # Offsetting from :00 helps to avoid peak GitHub Actions scheduler queue contention.
     - cron: "17 */6 * * *"
-  workflow_dispatch:
+  workflow_dispatch:  # Allows manual drift checks on demand from the Actions tab
 
 jobs:
+  # Queries the live /drift endpoint and triggers retraining when drift exceeds threshold
   check-drift:
     runs-on: ubuntu-latest
     steps:
+      # Queries the Azure /drift endpoint (-s: silent, -f: fail on HTTP errors),
+      # parses `overall_drift_detected` from the JSON payload, and dispatches
+      # ci-cd.yaml via the GitHub CLI if drift is true.
       - name: Check Azure /drift endpoint and retrain if drift detected
         env:
           AZURE_ENDPOINT: ${{ secrets.AZURE_PROD_ENDPOINT }}
@@ -16,6 +26,7 @@ jobs:
         run: |
           RESPONSE=$(curl -sf "${AZURE_ENDPOINT}/drift")
           echo "Drift endpoint response: ${RESPONSE}"
+          
           DRIFT=$(echo "${RESPONSE}" | python3 -c "import sys, json; print(json.load(sys.stdin).get('overall_drift_detected', False))")
 
           if [ "${DRIFT}" = "True" ]; then
